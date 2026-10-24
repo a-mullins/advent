@@ -17,6 +17,7 @@ struct machine {
 
 
 void parseinput(struct machine *, int *);
+int str_to_machine(char *, struct machine *);
 void machinetos(struct machine *, char *);
 int hamming_d(int, int);
 int a_star(struct machine *start, int (*goalpred)(struct machine *),
@@ -29,98 +30,156 @@ int intcmp(const void *, const void *);
 int
 main(void)
 {
-	struct machine machines[256] = { 0 };
-	int machines_len = 0;
-	long long sum = 0;
-
-	parseinput(machines, &machines_len);
+	struct { struct machine m[256]; unsigned char len; } ms = {0};
+	char line[1024];
+	while (NULL != fgets(line, sizeof (line), stdin) && ms.len < 256)
+		str_to_machine(line, &ms.m[ms.len++]);
 
 	/* char line[1024]; */
-	/* for (int i = 0; i < machines_len; i++) { */
-	/* 	memset(line, (int)'\0', sizeof (line)); */
-	/* 	machinetos(&machines[i], &line[0]); */
-	/* 	printf("%d %d %s\n", */
-	/* 	       h(&machines[i]), */
-	/* 	       machines[i].buttons_len, */
-	/* 	       line); */
- 	/* 	/\* puts(line); *\/ */
-	/* } */
+	for (int i = 0; i < ms.len; i++) {
+		memset(line, (int)'\0', sizeof (line));
+		machinetos(&ms.m[i], &line[0]);
+		printf("%d %d %s\n",
+		       h(&ms.m[i]),
+		       ms.m[i].buttons_len,
+		       line);
+ 		/* puts(line); */
+	}
 
-	/* puts(""); */
-	printf("Checking %d machines.\n", machines_len);
-	for (int i = 0; i < machines_len; i++)
-		sum += a_star(&machines[i], goal_pred, h);
-	/* a_star(&machines[0], goal_pred, h); */
+	/* /\* puts(""); *\/ */
+	/* printf("Checking %d machines.\n", machines_len); */
+	/* for (int i = 0; i < machines_len; i++) */
+	/* 	sum += a_star(&machines[i], goal_pred, h); */
+	/* /\* a_star(&machines[0], goal_pred, h); *\/ */
 
-	printf("%lld\n", sum);
+	/* printf("%lld\n", sum); */
 	return 0;
 }
 
 
-void
-parseinput(struct machine *machines, int *machines_len)
+int
+str_to_machine(char *line, struct machine *m)
 {
-	/* Could use pcre here... */
-	enum PARSING { NOTHING, TARGET, BUTTON } parsing = NOTHING;
-	char c;
-	int target = 0;
-	int target_shift = 0;
-	while (1) {
-		c = getchar();
-		if (c == '\n' || c == EOF) {
-			(*machines_len)++;
-			parsing = NOTHING;
-			target = 0;
-			target_shift = 0;
-		}
-		if (c == EOF)
-			break;
-		if (c == '\n') {
-			c = getchar();
-			if (c == EOF)
-				break;
-			else
-				ungetc(c, stdin);
-		}
+	/* Seek to the first char after [. */
+	line += strcspn(line, "[");
+	if (*line == 0) /* No '[' was found. */
+		return 0;
+	line++;
 
-		if (parsing == NOTHING && c == '[')
-			parsing = TARGET;
-		if (parsing == NOTHING && c == '(')
-			parsing = BUTTON;
+	/* Process light pattern target. */
+	int shift = 0;
+	while (*line == '.' || *line == '#' ) {
+		if (*line == '#')
+			m->target = m->target ^ (1 << shift);
+		m->target_len++;
+		shift++;
+		line++;
+	}
 
-		if (parsing == TARGET && c == '.')
-			target_shift++;
-		if (parsing == TARGET && c == '#')
-			target = target ^ (1 << target_shift++);
-		if (parsing == TARGET && c == ']') {
-			parsing = NOTHING;
-			machines[*machines_len].target = target;
-			machines[*machines_len].target_len = target_shift;
-		}
+	/* Seek to the first char after a (. */
+SEEKBUT:line += strcspn(line, "(");
+	if (*line != '(') /* No '(' was found. */
+		return 0;
+	line++;
 
-		/*
-		 * button digits are only 0-9 so it's not necessary to collect
-		 * multiple characters.
-		 */
-		if (parsing == BUTTON && isdigit(c)) {
-			struct machine *m = &machines[*machines_len];
-			int *button_p = &m->buttons[m->buttons_len];
-			/* *button_p ^= 1 << atoi(&c); */
-			*button_p ^= 1 << (c - '0');
-		}
-		if (parsing == BUTTON && c == ')') {
-			machines[*machines_len].buttons_len++;
-			parsing = NOTHING;
-		}
+	/*
+	 * There are no 2 digit button indicies, so we only need to
+	 * know how to convert 0-9.
+	 */
+CONVDIG:if (!isdigit(*line)) /* Invalid format. */
+		return 1;
+	m->buttons[m->buttons_len] ^= 1 << (*line - '0');
+	line++;
 
-	};
+	/* If the next character is a ',' we repeat. */
+	if (*line == ',') {
+		line++;
+		goto CONVDIG;
+	}
+
+	/* If it is a ')' we close out this button and look for the next one. */
+	if (*line == ')') {
+		m->buttons_len++;
+		line++;
+		goto SEEKBUT;
+	}
+
+	return 0;
 }
+
+
+/* void */
+/* parseinput(struct machine *machines, int *machines_len) */
+/* { */
+/* 	/\* Could use pcre here... *\/ */
+/* 	enum PARSING { NOTHING, TARGET, BUTTON } parsing = NOTHING; */
+/* 	char c; */
+/* 	int target = 0; */
+/* 	int target_shift = 0; */
+/* 	while (1) { */
+/* 		c = getchar(); */
+/* 		if (c == '\n' || c == EOF) { */
+/* 			(*machines_len)++; */
+/* 			parsing = NOTHING; */
+/* 			target = 0; */
+/* 			target_shift = 0; */
+/* 		} */
+/* 		if (c == EOF) */
+/* 			break; */
+/* 		if (c == '\n') { */
+/* 			c = getchar(); */
+/* 			if (c == EOF) */
+/* 				break; */
+/* 			else */
+/* 				ungetc(c, stdin); */
+/* 		} */
+
+/* 		if (parsing == NOTHING && c == '[') */
+/* 			parsing = TARGET; */
+/* 		if (parsing == NOTHING && c == '(') */
+/* 			parsing = BUTTON; */
+
+/* 		if (parsing == TARGET && c == '.') */
+/* 			target_shift++; */
+/* 		if (parsing == TARGET && c == '#') */
+/* 			target = target ^ (1 << target_shift++); */
+/* 		if (parsing == TARGET && c == ']') { */
+/* 			parsing = NOTHING; */
+/* 			machines[*machines_len].target = target; */
+/* 			machines[*machines_len].target_len = target_shift; */
+/* 		} */
+
+/* 		/\* */
+/* 		 * button digits are only 0-9 so it's not necessary to collect */
+/* 		 * multiple characters. */
+/* 		 *\/ */
+/* 		if (parsing == BUTTON && isdigit(c)) { */
+/* 			struct machine *m = &machines[*machines_len]; */
+/* 			int *button_p = &m->buttons[m->buttons_len]; */
+/* 			/\* *button_p ^= 1 << atoi(&c); *\/ */
+/* 			*button_p ^= 1 << (c - '0'); */
+/* 		} */
+/* 		if (parsing == BUTTON && c == ')') { */
+/* 			machines[*machines_len].buttons_len++; */
+/* 			parsing = NOTHING; */
+/* 		} */
+
+/* 	}; */
+/* } */
 
 
 void
 machinetos(struct machine *m, char *s)
 {
 	/* char *s_o = s; */
+	*s++ = '[';
+	for (int i = 0; i < m->target_len; i++)
+	{
+		*s++ = m->target & (1 << i) ? '#' : '.';
+	}
+	*s++ = ']';
+	*s++ = ' ';
+
 	*s++ = '[';
 	for (int i = 0; i < m->target_len; i++)
 	{
@@ -168,7 +227,7 @@ a_star(struct machine *start, int (*pred)(struct machine *),
 	/* printf("Starting state\n%s\n", buf); */
 
 	heapq_push(hq, start, 0);
-	
+
 	/* machinetos((struct machine *)heapq_peek(hq), buf); */
 	/* printf("After push state\n%s\n", buf); */
 
