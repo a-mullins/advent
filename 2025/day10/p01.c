@@ -16,14 +16,9 @@ struct machine {
 };
 
 
-void parseinput(struct machine *, int *);
 int str_to_machine(char *, struct machine *);
 void machinetos(struct machine *, char *);
-int hamming_d(int, int);
-int a_star(struct machine *start, int (*goalpred)(struct machine *),
-	    int (*h)(struct machine *));
-int goal_pred(struct machine *);
-int h(struct machine *);
+int bfs(struct machine *start);
 int intcmp(const void *, const void *);
 
 
@@ -108,66 +103,6 @@ CONVDIG:if (!isdigit(*line)) /* Invalid format. */
 }
 
 
-/* void */
-/* parseinput(struct machine *machines, int *machines_len) */
-/* { */
-/* 	/\* Could use pcre here... *\/ */
-/* 	enum PARSING { NOTHING, TARGET, BUTTON } parsing = NOTHING; */
-/* 	char c; */
-/* 	int target = 0; */
-/* 	int target_shift = 0; */
-/* 	while (1) { */
-/* 		c = getchar(); */
-/* 		if (c == '\n' || c == EOF) { */
-/* 			(*machines_len)++; */
-/* 			parsing = NOTHING; */
-/* 			target = 0; */
-/* 			target_shift = 0; */
-/* 		} */
-/* 		if (c == EOF) */
-/* 			break; */
-/* 		if (c == '\n') { */
-/* 			c = getchar(); */
-/* 			if (c == EOF) */
-/* 				break; */
-/* 			else */
-/* 				ungetc(c, stdin); */
-/* 		} */
-
-/* 		if (parsing == NOTHING && c == '[') */
-/* 			parsing = TARGET; */
-/* 		if (parsing == NOTHING && c == '(') */
-/* 			parsing = BUTTON; */
-
-/* 		if (parsing == TARGET && c == '.') */
-/* 			target_shift++; */
-/* 		if (parsing == TARGET && c == '#') */
-/* 			target = target ^ (1 << target_shift++); */
-/* 		if (parsing == TARGET && c == ']') { */
-/* 			parsing = NOTHING; */
-/* 			machines[*machines_len].target = target; */
-/* 			machines[*machines_len].target_len = target_shift; */
-/* 		} */
-
-/* 		/\* */
-/* 		 * button digits are only 0-9 so it's not necessary to collect */
-/* 		 * multiple characters. */
-/* 		 *\/ */
-/* 		if (parsing == BUTTON && isdigit(c)) { */
-/* 			struct machine *m = &machines[*machines_len]; */
-/* 			int *button_p = &m->buttons[m->buttons_len]; */
-/* 			/\* *button_p ^= 1 << atoi(&c); *\/ */
-/* 			*button_p ^= 1 << (c - '0'); */
-/* 		} */
-/* 		if (parsing == BUTTON && c == ')') { */
-/* 			machines[*machines_len].buttons_len++; */
-/* 			parsing = NOTHING; */
-/* 		} */
-
-/* 	}; */
-/* } */
-
-
 void
 machinetos(struct machine *m, char *s)
 {
@@ -207,15 +142,7 @@ machinetos(struct machine *m, char *s)
 
 
 int
-hamming_d(int m, int n)
-{
-	return __builtin_popcount(m^n);
-}
-
-
-int
-a_star(struct machine *start, int (*pred)(struct machine *),
-	    int (*h)(struct machine *))
+bfs(struct machine *start)
 {
 	struct heapq *hq = heapq_new(sizeof (struct machine));
 	struct alist *explored = alist_new(sizeof (int));
@@ -285,21 +212,6 @@ a_star(struct machine *start, int (*pred)(struct machine *),
 	/* alist_free(explored, NULL); */
 	heapq_free(hq, NULL);
 	return presses;
-}
-
-
-
-int
-goal_pred(struct machine *m)
-{
-	return m->target == m->lights;
-}
-
-
-int
-h(struct machine *m)
-{
-	return hamming_d(m->target, m->lights);
 }
 
 
