@@ -2,9 +2,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "alist.h"
-#include "heapq.h"
+#include <sys/queue.h>
 
+
+#define ARRAY_LEN(xs)				\
+	(sizeof (xs) / sizeof (xs[0]))
 
 struct machine {
 	int target;
@@ -34,10 +36,11 @@ main(void)
 	for (int i = 0; i < ms.len; i++) {
 		memset(line, (int)'\0', sizeof (line));
 		machinetos(&ms.m[i], &line[0]);
-		printf("%d %d %s\n",
-		       h(&ms.m[i]),
-		       ms.m[i].buttons_len,
-		       line);
+		printf("%s\n", line);
+		/* printf("%d %d %s\n", */
+		/*        h(&ms.m[i]), */
+		/*        ms.m[i].buttons_len, */
+		/*        line); */
  		/* puts(line); */
 	}
 
@@ -46,6 +49,7 @@ main(void)
 	/* for (int i = 0; i < machines_len; i++) */
 	/* 	sum += a_star(&machines[i], goal_pred, h); */
 	/* /\* a_star(&machines[0], goal_pred, h); *\/ */
+	bfs(&ms.m[0]);
 
 	/* printf("%lld\n", sum); */
 	return 0;
@@ -144,30 +148,44 @@ machinetos(struct machine *m, char *s)
 int
 bfs(struct machine *start)
 {
-	struct heapq *hq = heapq_new(sizeof (struct machine));
-	struct alist *explored = alist_new(sizeof (int));
-	int err;
-	char buf[256];
+  	char buf[256];
 	int presses = 0;
 
-	/* machinetos(start, buf); */
-	/* printf("Starting state\n%s\n", buf); */
+	/* BFS needs a queue to keep track of the frontier. */
+	SIMPLEQ_HEAD(, qentry) frontier = SIMPLEQ_HEAD_INITIALIZER(frontier);
+	struct qentry {
+		struct machine m;
+		SIMPLEQ_ENTRY(qentry) entries;
+	} *qentryp;
+	
+	/* List to note seen states so they aren't repeatedly re-explored. */
+	SLIST_HEAD(, slentry) seen_lights = SLIST_HEAD_INITIALIZER(seen_lights);
+	struct slentry {
+		int lights;
+		SLIST_ENTRY(slentry) entries;
+	} *slentryp;
 
-	heapq_push(hq, start, 0);
+	/* Append starting state to the queue. */
+	machinetos(start, buf);
+	printf("Starting state\n%s\n", buf);
+	qentryp = malloc(sizeof (struct qentry));
+	qentryp->m = *start;
+	SIMPLEQ_INSERT_TAIL(&frontier, qentryp, entries);
+	qentryp = NULL;
 
-	/* machinetos((struct machine *)heapq_peek(hq), buf); */
-	/* printf("After push state\n%s\n", buf); */
+	while (!SIMPLEQ_EMPTY(&frontier)) {
+	 	struct machine cur = SIMPLEQ_FIRST(&frontier)->m;
+		SIMPLEQ_REMOVE_HEAD(&frontier, entries);
 
+		slentryp = malloc(sizeof (struct slentry));
+		slentryp->lights = cur.lights;
+		SLIST_INSERT_HEAD(&seen_lights, slentryp, entries);
+		slentryp = NULL;
 
-	while (!heapq_empty(hq)) {
-		struct machine cur = *(struct machine *)heapq_peek(hq);
-		heapq_pop(hq);
-		alist_push(explored, &cur.lights);
+		printf("\tChecking machine\n\t%s\n", buf);
+		machinetos(&cur, buf);
 
-		/* printf("\tChecking machine\n\t%s\n", buf); */
-		/* machinetos(&cur, buf); */
-
-		if (pred(&cur)) {
+		if (cur.lights == cur.target) {
 			machinetos(&cur, buf);
 			printf("\tSolution found:\n\t%s\n", buf);
 			presses = cur.presses;
@@ -185,32 +203,42 @@ bfs(struct machine *start)
 			child.presses++;
 			child.lights ^= cur.buttons[i];
 
-			/* machinetos(&child, buf); */
-			/* printf("\tspawned child machine \n\t%s\n", buf); */
+			machinetos(&child, buf);
+			printf("\tspawned child machine \n\t%s\n", buf);
 
-			alist_qsort(explored, intcmp);
-			ssize_t res = alist_bsearch(explored, &child.lights, intcmp);
-			if (res < 0) {
-				/* puts("\t\tNot seen this light pattern yet."); */
+			int seen = 0;
+			SLIST_FOREACH(slentryp, &seen_lights, entries)
+				if (slentryp->lights == child.lights) {
+			    		seen = 1;
+			    		break;
+			  	}
+
+			if (!seen) {
+				puts("\t\tNot visited this light pattern yet.");
 				/* We haven't explored this state yet,
 				   but it might already be in the queue. */
-				res = heapq_in(hq, &child);
-				if (res == 0) {
-					/* puts("\t\tThis machine is not in the queue."); */
-					/* printf("\t\tAdding with priority %d\n", h(&child)); */
-					heapq_push(hq, &child, child.presses);
+				int queued = 0;
+				SIMPLEQ_FOREACH(qentryp, &frontier, entries)
+					if (qentryp->m.lights == child.lights) {
+			    			queued = 1;
+			    			break;
+			  		}
+				if (!queued) {
+					puts("\t\tThis machine is not in the frontier; adding.");
+					qentryp = malloc(sizeof (struct qentry));
+					qentryp->m = child;
+					SIMPLEQ_INSERT_TAIL(&frontier, qentryp, entries);
+					qentryp = NULL;
 				} else {
-					/* puts("\t\tThis light pattern is already in the queue; discarding."); */
+					puts("\t\tThis light pattern is already in the frontier; discarding.");
 				}
 			} else {
-				/* puts("\t\tAlready seen this light pattern; discarding."); */
+				puts("\t\tAlready seen this light pattern; discarding.");
 			}
-			/* puts(""); */
+			puts("");
 		}
 	}
 
-	/* alist_free(explored, NULL); */
-	heapq_free(hq, NULL);
 	return presses;
 }
 

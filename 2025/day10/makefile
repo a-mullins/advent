@@ -11,10 +11,10 @@
 CFLAGS = -g
 
 .PHONY: all
-all: p01 
+all: p01
 
-p01:  CFLAGS += -I../include
-p01: LDFLAGS += -L../lib '-Wl,-rpath,$$ORIGIN/../lib' -lalist -lheapq
+#p01:  CFLAGS += -I../include
+#p01: LDFLAGS += -L../lib '-Wl,-rpath,$$ORIGIN/../lib' -lalist -lheapq
 p01:
 
 alist:  CFLAGS += -I../include
