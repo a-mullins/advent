@@ -5,9 +5,6 @@
 #include <sys/queue.h>
 
 
-#define ARRAY_LEN(xs)				\
-	(sizeof (xs) / sizeof (xs[0]))
-
 struct machine {
 	int target;
 	int target_len; /* for printing purposes */
@@ -16,6 +13,45 @@ struct machine {
 	int buttons_len;
 	int presses;
 };
+
+
+struct qentry {
+	struct machine m;
+	SIMPLEQ_ENTRY(qentry) entries;
+};
+
+
+SIMPLEQ_HEAD(machineq, qentry);
+
+
+#define QPUSH(qp, machinep)						\
+	do {								\
+		struct qentry *qentryp = malloc(sizeof (struct qentry));\
+		if (qentryp == NULL)					\
+			exit(1);					\
+		qentryp->m = *(machinep);				\
+		SIMPLEQ_INSERT_TAIL((qp), qentryp, entries);		\
+	} while(0)
+
+
+struct slentry {
+	int lights;
+	SLIST_ENTRY(slentry) entries;
+} *slentryp;
+
+
+SLIST_HEAD(lights_list, slentry);
+
+
+#define SLPUSH(sl, lightp)						\
+	do {								\
+		struct slentry *slentryp =				\
+		    malloc(sizeof (struct slentry));			\
+		if (slentryp == NULL)					\
+			exit(1);					\
+		slentryp->lights = *(lightp);				\
+		SLIST_INSERT_HEAD((sl), slentryp, entries);		\
+	} while(0)
 
 
 int str_to_machine(char *, struct machine *);
@@ -152,35 +188,24 @@ bfs(struct machine *start)
 	int presses = 0;
 
 	/* BFS needs a queue to keep track of the frontier. */
-	SIMPLEQ_HEAD(, qentry) frontier = SIMPLEQ_HEAD_INITIALIZER(frontier);
-	struct qentry {
-		struct machine m;
-		SIMPLEQ_ENTRY(qentry) entries;
-	} *qentryp;
+	struct machineq frontier; SIMPLEQ_INIT(&frontier);
+	struct qentry *qentryp;
 	
 	/* List to note seen states so they aren't repeatedly re-explored. */
-	SLIST_HEAD(, slentry) seen_lights = SLIST_HEAD_INITIALIZER(seen_lights);
-	struct slentry {
-		int lights;
-		SLIST_ENTRY(slentry) entries;
-	} *slentryp;
+	struct lights_list seen_lights; SLIST_INIT(&seen_lights);
+	struct slentry *slentryp;
 
 	/* Append starting state to the queue. */
 	machinetos(start, buf);
 	printf("Starting state\n%s\n", buf);
-	qentryp = malloc(sizeof (struct qentry));
-	qentryp->m = *start;
-	SIMPLEQ_INSERT_TAIL(&frontier, qentryp, entries);
-	qentryp = NULL;
+	QPUSH(&frontier, start);
+
 
 	while (!SIMPLEQ_EMPTY(&frontier)) {
 	 	struct machine cur = SIMPLEQ_FIRST(&frontier)->m;
 		SIMPLEQ_REMOVE_HEAD(&frontier, entries);
 
-		slentryp = malloc(sizeof (struct slentry));
-		slentryp->lights = cur.lights;
-		SLIST_INSERT_HEAD(&seen_lights, slentryp, entries);
-		slentryp = NULL;
+		SLPUSH(&seen_lights, &cur.lights);
 
 		printf("\tChecking machine\n\t%s\n", buf);
 		machinetos(&cur, buf);
@@ -225,10 +250,7 @@ bfs(struct machine *start)
 			  		}
 				if (!queued) {
 					puts("\t\tThis machine is not in the frontier; adding.");
-					qentryp = malloc(sizeof (struct qentry));
-					qentryp->m = child;
-					SIMPLEQ_INSERT_TAIL(&frontier, qentryp, entries);
-					qentryp = NULL;
+					QPUSH(&frontier, &child);
 				} else {
 					puts("\t\tThis light pattern is already in the frontier; discarding.");
 				}
